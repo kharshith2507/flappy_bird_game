@@ -49,14 +49,6 @@ clock  = pygame.time.Clock()
 # LOAD HELPERS
 # ─────────────────────────────────────────────
 
-def load_image(path, size):
-    try:
-        img = pygame.image.load(path)
-        return pygame.transform.scale(img, size)
-    except FileNotFoundError:
-        print(f"ERROR: Missing asset: {path}")
-        sys.exit(1)
-
 def load_sound(path):
     try:
         return pygame.mixer.Sound(path)
@@ -65,20 +57,118 @@ def load_sound(path):
         return None
 
 # ─────────────────────────────────────────────
-# ASSETS
+# PROCEDURAL BACKGROUND
 # ─────────────────────────────────────────────
 
-bg         = load_image("assets/images/background.png", (WIDTH, HEIGHT))
-ground_img = load_image("assets/images/ground.png", (WIDTH, GROUND_H))
-pipe_img   = load_image("assets/images/pipe.png", (70, 400))
+def make_background():
+    """Sky gradient with clouds drawn in code."""
+    surf = pygame.Surface((WIDTH, HEIGHT))
+    # Sky gradient — light blue top to warm horizon
+    for y in range(HEIGHT - GROUND_H):
+        t = y / (HEIGHT - GROUND_H)
+        r = int(112 + (180 - 112) * t)
+        g = int(197 + (220 - 197) * t)
+        b = int(255 + (200 - 255) * t)
+        pygame.draw.line(surf, (r, g, b), (0, y), (WIDTH, y))
+    # Distant hills
+    hill_color = (120, 190, 120)
+    hill_pts = [(0, HEIGHT - GROUND_H),
+                (0, HEIGHT - GROUND_H - 40),
+                (60, HEIGHT - GROUND_H - 80),
+                (130, HEIGHT - GROUND_H - 50),
+                (200, HEIGHT - GROUND_H - 90),
+                (280, HEIGHT - GROUND_H - 55),
+                (340, HEIGHT - GROUND_H - 85),
+                (400, HEIGHT - GROUND_H - 45),
+                (WIDTH, HEIGHT - GROUND_H - 60),
+                (WIDTH, HEIGHT - GROUND_H)]
+    pygame.draw.polygon(surf, hill_color, hill_pts)
+    # Clouds
+    cloud_data = [(60,80,50),(160,50,40),(280,90,45),(340,60,35),(80,140,30)]
+    for (cx, cy, r) in cloud_data:
+        for dx, dy, cr in [(-r//2,0,r),(0,-r//3,int(r*0.8)),(r//2,0,r),(0,r//4,int(r*0.7))]:
+            pygame.draw.circle(surf, (245, 248, 255), (cx+dx, cy+dy), cr)
+    return surf
 
-bird_frames = [
-    load_image("assets/images/bird1.png", (50, 35)),
-    load_image("assets/images/bird2.png", (50, 35)),
-    load_image("assets/images/bird3.png", (50, 35)),
-]
+bg = make_background()
 
-pipe_img_top = pygame.transform.flip(pipe_img, False, True)
+# ─────────────────────────────────────────────
+# PROCEDURAL GROUND
+# ─────────────────────────────────────────────
+
+def make_ground():
+    """Tiled ground strip with grass top and dirt body."""
+    surf = pygame.Surface((WIDTH * 2, GROUND_H))
+    # Dirt base
+    surf.fill((180, 130, 70))
+    # Darker dirt streaks
+    for x in range(0, WIDTH * 2, 20):
+        pygame.draw.line(surf, (155, 105, 50), (x, 10), (x + 10, GROUND_H), 2)
+    # Grass strip on top
+    pygame.draw.rect(surf, (80, 170, 60), (0, 0, WIDTH * 2, 14))
+    pygame.draw.rect(surf, (60, 145, 45), (0, 12, WIDTH * 2, 4))
+    # Grass tufts
+    for x in range(4, WIDTH * 2, 12):
+        h = random.randint(3, 8)
+        pygame.draw.line(surf, (50, 160, 40), (x, 14), (x - 2, 14 - h), 1)
+        pygame.draw.line(surf, (70, 180, 50), (x + 2, 14), (x + 4, 14 - h + 1), 1)
+    return surf
+
+ground_img = make_ground()
+
+# ─────────────────────────────────────────────
+# PROCEDURAL PIPE
+# ─────────────────────────────────────────────
+
+PIPE_W = 70
+PIPE_H = 400
+CAP_H  = 26   # height of the pipe cap
+
+def make_pipe():
+    """Rich green pipe with layered shading and a gold cap."""
+    surf = pygame.Surface((PIPE_W, PIPE_H), pygame.SRCALPHA)
+
+    # ── Body: deep emerald green with cylindrical shading ──
+    # Base body
+    pygame.draw.rect(surf, (34, 139, 60),  (6, 0, PIPE_W - 12, PIPE_H))
+    # Far-left edge shadow (gives round tube illusion)
+    pygame.draw.rect(surf, (18,  85, 35),  (6,  0, 5,  PIPE_H))
+    # Bright highlight strip (light catching left curve)
+    pygame.draw.rect(surf, (80, 200, 100), (12, 0, 8,  PIPE_H))
+    pygame.draw.rect(surf, (55, 170,  75), (20, 0, 6,  PIPE_H))
+    # Mid tone
+    pygame.draw.rect(surf, (34, 139, 60),  (26, 0, PIPE_W - 42, PIPE_H))
+    # Right shadow (dark edge of cylinder)
+    pygame.draw.rect(surf, (20, 100, 42),  (PIPE_W - 20, 0, 6,  PIPE_H))
+    pygame.draw.rect(surf, (12,  60, 28),  (PIPE_W - 14, 0, 8,  PIPE_H))
+
+    # ── Gold cap ──
+    GOLD_FACE   = (212, 175,  55)   # rich gold
+    GOLD_LIGHT  = (255, 223, 100)   # highlight
+    GOLD_SHADOW = (140, 100,  20)   # dark underside
+    GOLD_EDGE   = (100,  70,  10)   # outline
+
+    cy = PIPE_H - CAP_H   # top of cap
+
+    # Cap base fill
+    pygame.draw.rect(surf, GOLD_FACE,   (0,      cy,          PIPE_W,     CAP_H))
+    # Top edge bright line (light hitting the top rim)
+    pygame.draw.rect(surf, GOLD_LIGHT,  (0,      cy,          PIPE_W,     4))
+    # Left highlight strip
+    pygame.draw.rect(surf, GOLD_LIGHT,  (2,      cy + 4,      10,         CAP_H - 6))
+    # Right shadow strip
+    pygame.draw.rect(surf, GOLD_SHADOW, (PIPE_W - 14, cy + 4, 12,         CAP_H - 6))
+    # Bottom edge dark line
+    pygame.draw.rect(surf, GOLD_SHADOW, (0,      PIPE_H - 4,  PIPE_W,     4))
+    # Outer outline
+    pygame.draw.rect(surf, GOLD_EDGE,   (0,      cy,          PIPE_W,     CAP_H), 1)
+    # Separation line between body and cap
+    pygame.draw.line(surf, GOLD_EDGE,   (0, cy), (PIPE_W, cy), 2)
+
+    return surf
+
+_pipe_bottom = make_pipe()
+_pipe_top    = pygame.transform.flip(_pipe_bottom, False, True)
 
 day_night_overlay = pygame.Surface((WIDTH, HEIGHT))
 day_night_overlay.fill((0, 0, 40))
@@ -303,16 +393,175 @@ def get_bird_scale():
         return 1.0 - 0.18 * t, 1.0 + 0.22 * t
     return 1.0, 1.0
 
-def draw_bird(base_surf, x, y, rotation):
-    sx, sy  = get_bird_scale()
-    w, h    = base_surf.get_size()
-    new_w   = max(1, int(w * sx))
-    new_h   = max(1, int(h * sy))
-    scaled  = pygame.transform.scale(base_surf, (new_w, new_h))
-    rotated = pygame.transform.rotate(scaled, rotation)
-    rx = x + w // 2 - rotated.get_width()  // 2
-    ry = y + h // 2 - rotated.get_height() // 2
-    screen.blit(rotated, (rx, ry))
+# ─────────────────────────────────────────────
+# BLINK SYSTEM
+# ─────────────────────────────────────────────
+
+blink_timer   = 0
+is_blinking   = False
+
+def update_blink():
+    global blink_timer, is_blinking
+    blink_timer += 1
+    if blink_timer == 180:
+        is_blinking = True
+    if blink_timer >= 186:
+        is_blinking = False
+        blink_timer = 0
+
+# ─────────────────────────────────────────────
+# PROCEDURAL CAT DRAW
+# ─────────────────────────────────────────────
+
+# Cat colours
+CAT_BODY    = (230, 200, 160)   # warm tan
+CAT_STRIPE  = (190, 155, 110)   # darker stripe
+CAT_BELLY   = (255, 240, 210)   # pale belly
+CAT_EAR_IN  = (255, 180, 180)   # pink inner ear
+CAT_NOSE    = (255, 140, 160)   # pink nose
+CAT_TAIL    = (210, 175, 130)   # slightly darker tail
+CAT_OUTLINE = (160, 120,  80)   # dark outline
+
+_CAT_W, _CAT_H = 80, 80
+_cat_surf = pygame.Surface((_CAT_W, _CAT_H), pygame.SRCALPHA)
+
+def _draw_ellipse_alpha(surf, color, rect):
+    """Draw an SRCALPHA ellipse onto surf."""
+    s = pygame.Surface((rect[2], rect[3]), pygame.SRCALPHA)
+    pygame.draw.ellipse(s, color, (0, 0, rect[2], rect[3]))
+    surf.blit(s, (rect[0], rect[1]))
+
+def draw_bird(x, y, rot, wing_phase, vel):
+    """Draw a cartoon flying cat — replaces the bird."""
+    sx, sy = get_bird_scale()
+
+    _cat_surf.fill((0, 0, 0, 0))
+
+    cx, cy = _CAT_W // 2 + 2, _CAT_H // 2 + 2
+
+    bw = int(30 * sx)
+    bh = int(22 * sy)
+
+    # ── Tail (drawn first so body covers base) ──
+    # Tail curves up/down with wing_phase for a swishing effect
+    tail_sway = int(math.sin(wing_phase * 0.6) * 7)
+    tail_pts = [
+        (cx - bw // 2 + 2,  cy + 2),
+        (cx - bw // 2 - 8,  cy + 4 + tail_sway),
+        (cx - bw // 2 - 14, cy - 2 + tail_sway),
+        (cx - bw // 2 - 10, cy - 7 + tail_sway),
+        (cx - bw // 2 - 4,  cy - 4 + tail_sway),
+        (cx - bw // 2,      cy + 1),
+    ]
+    pygame.draw.polygon(_cat_surf, CAT_TAIL, tail_pts)
+    pygame.draw.polygon(_cat_surf, CAT_OUTLINE, tail_pts, 1)
+
+    # ── Body ──
+    body_rect = (cx - bw // 2, cy - bh // 2, bw, bh)
+    pygame.draw.ellipse(_cat_surf, CAT_BODY, body_rect)
+    pygame.draw.ellipse(_cat_surf, CAT_OUTLINE, body_rect, 1)
+
+    # Belly patch
+    belly_rect = (cx - bw // 4, cy - bh // 6, bw // 2, int(bh * 0.7))
+    _draw_ellipse_alpha(_cat_surf, (*CAT_BELLY, 200), belly_rect)
+
+    # Tabby stripes on body (3 curved lines)
+    for i, ox2 in enumerate([-6, 0, 6]):
+        stripe_x = cx + ox2
+        pygame.draw.arc(_cat_surf, CAT_STRIPE,
+                        (stripe_x - 3, cy - bh // 2 + 2, 6, bh - 4),
+                        math.pi * 0.1, math.pi * 0.9, 2)
+
+    # ── Head ──
+    hw = int(20 * sx)
+    hh = int(18 * sy)
+    hx = cx + bw // 2 - 4
+    hy = cy - hh // 2 - 2
+    head_rect = (hx - hw // 2, hy, hw, hh)
+    pygame.draw.ellipse(_cat_surf, CAT_BODY, head_rect)
+    pygame.draw.ellipse(_cat_surf, CAT_OUTLINE, head_rect, 1)
+
+    # ── Ears (triangles on top of head) ──
+    ear_l = [
+        (hx - 6,      hy + 3),
+        (hx - 11,     hy - 9),
+        (hx - 1,      hy - 1),
+    ]
+    ear_r = [
+        (hx + 4,      hy + 3),
+        (hx + 9,      hy - 9),
+        (hx - 1,      hy - 1),
+    ]
+    for ear in (ear_l, ear_r):
+        pygame.draw.polygon(_cat_surf, CAT_BODY, ear)
+        pygame.draw.polygon(_cat_surf, CAT_OUTLINE, ear, 1)
+    # Inner ear pink
+    ear_l_in = [(p[0]+2, p[1]+3) for p in ear_l]
+    ear_r_in = [(p[0]-2, p[1]+3) for p in ear_r]
+    for ear_in in (ear_l_in, ear_r_in):
+        pygame.draw.polygon(_cat_surf, CAT_EAR_IN, ear_in)
+
+    # ── Eyes ──
+    ex  = hx + 4
+    ey  = hy + hh // 2 - 1
+    ex2 = hx - 4
+
+    pupil_dy = int(max(-2, min(2, vel * 0.3)))
+
+    for eye_x in (ex, ex2):
+        # White
+        pygame.draw.circle(_cat_surf, (255, 255, 255), (eye_x, ey), 4)
+        if is_blinking:
+            # Closed — curved line
+            pygame.draw.arc(_cat_surf, CAT_OUTLINE,
+                            (eye_x - 4, ey - 2, 8, 5),
+                            0, math.pi, 2)
+        else:
+            # Vertical slit pupil (cat-like)
+            pupil_rect = (eye_x - 1, ey - 3 + pupil_dy, 3, 6)
+            pygame.draw.ellipse(_cat_surf, (30, 20, 40), pupil_rect)
+            # Catchlight
+            pygame.draw.circle(_cat_surf, (255, 255, 255),
+                               (eye_x + 1, ey - 1 + pupil_dy), 1)
+        pygame.draw.circle(_cat_surf, CAT_OUTLINE, (eye_x, ey), 4, 1)
+
+    # ── Nose ──
+    nose_pts = [
+        (hx + 7,     ey + 3),
+        (hx + 10,    ey + 5),
+        (hx + 7,     ey + 7),
+    ]
+    pygame.draw.polygon(_cat_surf, CAT_NOSE, nose_pts)
+
+    # ── Whiskers ──
+    for wy_off in (-1, 2, 5):
+        # Left whiskers
+        pygame.draw.line(_cat_surf, CAT_OUTLINE,
+                         (hx + 6,  ey + 3 + wy_off),
+                         (hx - 5,  ey + 2 + wy_off), 1)
+        # Right whiskers
+        pygame.draw.line(_cat_surf, CAT_OUTLINE,
+                         (hx + 8,  ey + 3 + wy_off),
+                         (hx + 18, ey + 2 + wy_off), 1)
+
+    # ── Paws (little legs tucked under, bob with wing_phase) ──
+    paw_bob = int(math.sin(wing_phase) * 3)
+    for px_off in (-6, 6):
+        paw_rect = (cx + px_off - 5, cy + bh // 2 - 4 + paw_bob, 10, 7)
+        pygame.draw.ellipse(_cat_surf, CAT_BODY, paw_rect)
+        pygame.draw.ellipse(_cat_surf, CAT_OUTLINE, paw_rect, 1)
+
+    # ── Cheek blush ──
+    for bx_off in (2, -8):
+        blush = pygame.Surface((9, 6), pygame.SRCALPHA)
+        pygame.draw.ellipse(blush, (255, 160, 160, 80), (0, 0, 9, 6))
+        _cat_surf.blit(blush, (hx + bx_off, ey + 4))
+
+    # ── Rotate and blit ──
+    rotated = pygame.transform.rotate(_cat_surf, rot)
+    draw_x = x + 25 - rotated.get_width()  // 2
+    draw_y = y + 17 - rotated.get_height() // 2
+    screen.blit(rotated, (draw_x, draw_y))
 
 # ─────────────────────────────────────────────
 # GAME STATE
@@ -324,6 +573,7 @@ rotation        = 0
 bird_frame      = 0
 animation_timer = 0
 prev_velocity   = 0
+wing_phase      = 0.0    # continuous wing angle for sine flap
 
 ground_x        = 0
 pipes           = []
@@ -350,6 +600,7 @@ def reset_game():
     bird_y = 300; velocity = 0; rotation = 0
     bird_frame = 0; animation_timer = 0
     shake_timer = 0; squash_timer = 0; prev_velocity = 0
+    wing_phase = 0.0
     current_speed = float(PIPE_SPEED)
     pipes.clear(); score = 0; pipe_timer = 0; ground_x = 0
     particles.clear(); text_particles.clear(); pipe_flash.clear()
@@ -405,23 +656,23 @@ def get_shake_offset():
 def draw_pipes(ox=0, oy=0):
     for i, pipe in enumerate(pipes):
         flash = pipe_flash.get(i, 0)
+        top_s = _pipe_top
+        bot_s = _pipe_bottom
         if flash > 0:
             alpha = int(180 * (flash / 8))
-            top_s = pipe_img_top.copy()
-            bot_s = pipe_img.copy()
+            top_s = _pipe_top.copy()
+            bot_s = _pipe_bottom.copy()
             tint  = pygame.Surface(top_s.get_size(), pygame.SRCALPHA)
             tint.fill((255, 255, 200, alpha))
-            top_s.blit(tint, (0,0), special_flags=pygame.BLEND_RGBA_ADD)
-            bot_s.blit(tint, (0,0), special_flags=pygame.BLEND_RGBA_ADD)
-            screen.blit(top_s, (pipe["x"]+ox, pipe["height"]-400+oy))
-            screen.blit(bot_s, (pipe["x"]+ox, pipe["height"]+PIPE_GAP+oy))
-        else:
-            screen.blit(pipe_img_top, (pipe["x"]+ox, pipe["height"]-400+oy))
-            screen.blit(pipe_img,     (pipe["x"]+ox, pipe["height"]+PIPE_GAP+oy))
+            top_s.blit(tint, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+            bot_s.blit(tint, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        screen.blit(top_s, (pipe["x"]+ox, pipe["height"]-PIPE_H+oy))
+        screen.blit(bot_s, (pipe["x"]+ox, pipe["height"]+PIPE_GAP+oy))
 
 def draw_ground(ox=0, oy=0):
-    screen.blit(ground_img, (ground_x+ox,       HEIGHT-GROUND_H+oy))
-    screen.blit(ground_img, (ground_x+WIDTH+ox, HEIGHT-GROUND_H+oy))
+    gx = int(ground_x) % WIDTH
+    screen.blit(ground_img, (gx + ox - WIDTH, HEIGHT - GROUND_H + oy))
+    screen.blit(ground_img, (gx + ox,         HEIGHT - GROUND_H + oy))
 
 def draw_speed_indicator():
     lbl = small_font.render(f"Lvl {score // SCORE_MILESTONE + 1}", True, (255,230,100))
@@ -445,6 +696,7 @@ async def start_screen():
     while waiting:
         t += 1
         screen.blit(bg, (0, 0))
+        draw_ground()
         bob = math.sin(t * 0.06) * 5
         screen.blit(title, (WIDTH//2 - title.get_width()//2, int(190 + bob)))
         alpha = int(160 + 95 * math.sin(t * 0.08))
@@ -469,6 +721,7 @@ async def pause_menu():
     waiting = True
     while waiting:
         screen.blit(bg, (0,0))
+        draw_ground()
         screen.blit(txt, (WIDTH//2 - txt.get_width()//2, 250))
         screen.blit(msg, (WIDTH//2 - msg.get_width()//2, 300))
         pygame.display.update()
@@ -508,6 +761,7 @@ async def game_over_screen():
         panel_y += (panel_y_target - panel_y) * 0.18
 
         screen.blit(bg, (0,0))
+        draw_ground()
         draw_particles(screen)
         screen.blit(panel, (panel_x, int(panel_y)))
 
@@ -544,7 +798,7 @@ async def game_over_screen():
 
 async def main():
     global bird_y, velocity, rotation, bird_frame, animation_timer
-    global pipe_timer, shake_timer, prev_velocity
+    global pipe_timer, shake_timer, prev_velocity, wing_phase
 
     ok = await start_screen()
     if not ok:
@@ -590,12 +844,11 @@ async def main():
         # Rotation
         rotation = max(-90, min(25, -velocity * 3))
 
-        # Wing speed: faster when rising
-        frame_speed = 4 if velocity < 0 else 7
-        animation_timer += 1
-        if animation_timer > frame_speed:
-            bird_frame = (bird_frame + 1) % 3
-            animation_timer = 0
+        # Wing animation — faster flap when rising
+        wing_speed = 0.22 if velocity < 0 else 0.10
+        wing_phase += wing_speed
+
+        update_blink()
 
         spawn_trail_particle(BIRD_X, bird_y, velocity)
 
@@ -630,7 +883,7 @@ async def main():
         draw_day_night(ox, oy)
         draw_pipes(ox, oy)
         draw_particles(screen)
-        draw_bird(bird_frames[bird_frame], BIRD_X+ox, bird_y+oy, rotation)
+        draw_bird(BIRD_X+ox, bird_y+oy, rotation, wing_phase, velocity)
         draw_ground(ox, oy)
         draw_score()
         draw_speed_indicator()
